@@ -282,25 +282,76 @@ def format_expected_bid_time(pkg):
 # ==============================================================================
 # 5. KIỂM TRA & CHUẨN HÓA ĐỊA PHƯƠNG TRONG 14 TỈNH / THÀNH PHỐ MỤC TIÊU
 # ==============================================================================
-def check_location(item, raw_str):
-    found_locs = []
-    investor = str(item.get("investorName") or item.get("procuringEntityName") or "").lower()
-    plan_name = str(item.get("name") or item.get("pname") or "").lower()
-    search_text = f"{investor} {plan_name} {raw_str}".lower()
+# Danh sách tỉnh/thành phố cũ được sáp nhập/quy hoạch vào 14 địa bàn mục tiêu
+PROV_NAME_NORMALIZE_MAP = {
+    "thành phố đà nẵng": "Thành phố Đà Nẵng",
+    "tỉnh quảng nam": "Thành phố Đà Nẵng",
+    "tỉnh quảng ngãi": "Tỉnh Quảng Ngãi",
+    "tỉnh kon tum": "Tỉnh Quảng Ngãi",
+    "tỉnh đắk lắk": "Tỉnh Đắk Lắk",
+    "tỉnh phú yên": "Tỉnh Đắk Lắk",
+    "tỉnh gia lai": "Tỉnh Gia Lai",
+    "tỉnh bình định": "Tỉnh Gia Lai",
+    "tỉnh khánh hòa": "Tỉnh Khánh Hòa",
+    "tỉnh ninh thuận": "Tỉnh Khánh Hòa",
+    "tỉnh lâm đồng": "Tỉnh Lâm Đồng",
+    "tỉnh đắk nông": "Tỉnh Lâm Đồng",
+    "tỉnh bình thuận": "Tỉnh Lâm Đồng",
+    "thành phố hồ chí minh": "Thành phố Hồ Chí Minh",
+    "tỉnh bình dương": "Thành phố Hồ Chí Minh",
+    "tỉnh bà rịa - vũng tàu": "Thành phố Hồ Chí Minh",
+    "tỉnh bà rịa vũng tàu": "Thành phố Hồ Chí Minh",
+    "tỉnh đồng nai": "Thành phố Đồng Nai",
+    "tỉnh bình phước": "Thành phố Đồng Nai",
+    "tỉnh tây ninh": "Tỉnh Tây Ninh",
+    "tỉnh long an": "Tỉnh Tây Ninh",
+    "tỉnh đồng tháp": "Tỉnh Đồng Tháp",
+    "tỉnh tiền giang": "Tỉnh Đồng Tháp",
+    "tỉnh vĩnh long": "Tỉnh Vĩnh Long",
+    "tỉnh bến tre": "Tỉnh Vĩnh Long",
+    "tỉnh trà vinh": "Tỉnh Vĩnh Long",
+    "tỉnh an giang": "Tỉnh An Giang",
+    "tỉnh kiên giang": "Tỉnh An Giang",
+    "thành phố cần thơ": "Thành phố Cần Thơ",
+    "tỉnh hậu giang": "Thành phố Cần Thơ",
+    "tỉnh sóc trăng": "Thành phố Cần Thơ",
+    "tỉnh cà mau": "Tỉnh Cà Mau",
+    "tỉnh bạc liêu": "Tỉnh Cà Mau",
+}
 
-    locations_arr = item.get("locations", [])
+def check_location(item, raw_str=""):
+    found_locs = []
+
+    # BƯỚC 1: Ưu tiên kiểm tra trường tỉnh/thành phố chính thức từ API (locations / bidLocation)
+    locations_arr = item.get("locations") or item.get("bidLocation") or []
+    has_structured_prov = False
+
     if isinstance(locations_arr, list):
         for loc in locations_arr:
             if isinstance(loc, dict):
-                prov_name = loc.get("provName", "")
-                dist_name = loc.get("districtName", "")
-                search_text += f" {prov_name} {dist_name}".lower()
+                prov_name = str(loc.get("provName") or "").strip().lower()
+                if prov_name:
+                    has_structured_prov = True
+                    if prov_name in PROV_NAME_NORMALIZE_MAP:
+                        found_locs.append(PROV_NAME_NORMALIZE_MAP[prov_name])
+
+    # Nếu API đã trả về rõ ràng tỉnh thực hiện gói thầu (ví dụ: "Tỉnh Lai Châu"):
+    # -> Tin tưởng 100% kết quả này, KHÔNG dò đoán theo text nữa để tránh bắt nhầm đơn vị tư vấn!
+    if has_structured_prov:
+        return list(dict.fromkeys(found_locs))
+
+    # BƯỚC 2: Dự phòng (chỉ chạy khi API không có mảng locations)
+    # Chỉ kiểm tra trên tên Chủ đầu tư / Bên mời thầu và Tên gói thầu (TUYỆT ĐỐI không dùng raw_str)
+    investor = str(item.get("investorName") or item.get("procuringEntityName") or "").lower()
+    title_raw = item.get("bidName")
+    title = str(title_raw[0] if isinstance(title_raw, list) and title_raw else (title_raw or item.get("name") or "")).lower()
+    clean_header_text = f"{investor} {title}".lower()
 
     for canonical_name, aliases in LOCATION_ALIASES.items():
-        if any(alias in search_text for alias in aliases):
+        if any(alias in clean_header_text for alias in aliases):
             found_locs.append(canonical_name)
 
-    return list(set(found_locs))
+    return list(dict.fromkeys(found_locs))
 
 # ==============================================================================
 # 6. DEEP-SCAN CHI TIẾT KHLCNT & DANH SÁCH GÓI THẦU CON
