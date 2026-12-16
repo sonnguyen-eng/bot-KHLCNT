@@ -2,8 +2,8 @@ name: Auto Crawl KHLCNT TBYT & Du An BV
 
 on:
   schedule:
-    # Chạy tự động lúc 06:00 sáng và 20:30 tối hàng ngày (giờ Việt Nam UTC+7)
-    - cron: '0 23 * * *'
+  # Chạy tự động lúc 09:30 sáng và 20:30 tối hàng ngày (giờ Việt Nam UTC+7)
+    - cron: '30 2 * * *'
     - cron: '30 13 * * *'
   workflow_dispatch:
 
